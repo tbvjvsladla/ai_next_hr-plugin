@@ -1,0 +1,6 @@
+{
+  "name": "hr-plugin",
+  "version": "0.1.0",
+  "description": "HR 퇴직 위험 분석(hr-risk-analysis)과 대시보드(hr-risk-dashboard) 플러그인",
+  "skills": ["./skills/hr-risk-analysis", "./skills/hr-risk-dashboard"]
+}
