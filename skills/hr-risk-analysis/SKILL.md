@@ -49,12 +49,50 @@ metadata:
 |---|---|---|
 | `scripts/analyze.py` | 입력 엑셀을 읽어 점수·등급 산정, 검증, 결과 파일 생성 | `--input <엑셀>` 입력 파일(필수), `--as-of <YYYY-MM-DD>` 기준일, `--out <폴더>` 출력 폴더, `--salt <문자열>` 익명 ID 솔트(월간 비교 시 고정) |
 
+## 질의 예시 (Trigger / Non-Trigger)
+
+### 사용해야 하는 요청 (Positive)
+- "이번 달 인사 데이터로 퇴사할 가능성이 높은 직원과 부서를 상/중/하로 나눠줘"
+- "월초 HR 엑셀 올렸어. 90일 안에 이직 위험 큰 팀 어디야?"
+- "초과근무랑 평가 이력 보고 위험군 요약 리포트랑 결과 엑셀 뽑아줘"
+- "재직자 명단이랑 근태 시트 기준으로 조직별 퇴직 위험도 점검해줘"
+- "기준일 2026-04-30으로 이직 고위험자 우선순위 정리해줘"
+
+### 사용하지 않는 요청 (Negative)
+- "이미 만든 퇴직위험 결과 엑셀로 공유용 HTML 대시보드 만들어줘" → `hr-risk-dashboard` 사용
+- "신규 채용 공고 문구랑 면접 질문지 작성해줘" → 이 스킬 미사용
+- "이번 달 급여 명세서랑 연차 수당 계산해줘" → 이 스킬 미사용
+
+### 경계·복합 요청 (Boundary)
+- "인사 엑셀 분석하고 대시보드까지 한 번에 만들어줘" → 먼저 `hr-risk-analysis`로 결과를 만들고, 이어서 `hr-risk-dashboard`로 넘긴다.
+- "엑셀 파일 없이 일반 이직 방지 제도 조언만 해줘" → 입력 데이터가 없으므로 이 스킬을 쓰지 않고 일반 HR 상담으로 안내한다.
+
 ## 실행 예시
+
+### ① 기본 실행 (바이트코드 파일을 만들지 않음)
 ```bash
 # 의존성 포함 실행 (또는 pip install openpyxl 후 python3 사용)
-uv run --with openpyxl python <스킬경로>/scripts/analyze.py \
-    --input <인사데이터_엑셀> --as-of 2026-04-30 --out <출력폴더> --salt <고정솔트>
+PYTHONDONTWRITEBYTECODE=1 python3 -B <스킬경로>/scripts/analyze.py \
+    --input <인사데이터_엑셀> --as-of 2026-04-30 --out <출력폴더>
+# openpyxl이 없으면: uv run --with openpyxl python -B <스킬경로>/scripts/analyze.py ... (인자 동일)
 ```
+입력·출력 스니펫:
+```text
+입력: 인사데이터 엑셀 1개 (기준일 2026-04-30)
+출력(--out 폴더): 퇴직위험_결과_202604.xlsx, 요약_202604.md, results.json
+요약 3줄:
+ - 등급 분포: 상 N명 / 중 N명 / 하 N명 (입력 행 수 = 출력 행 수)
+ - 위험 상위 조직: 조직 A, 조직 B, 조직 C
+ - 검증: 전체 AUC가 0.50보다 큰지, 지표별 AUC 0.50 미만 반례 명시
+```
+
+### ② `--salt` 고정 월간 비교 실행
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -B <스킬경로>/scripts/analyze.py \
+    --input <이번달_인사데이터_엑셀> --as-of <이번달_기준일> --out <출력폴더> --salt <매월_같은_솔트>
+```
+매월 같은 `--salt`를 쓰면 같은 직원이 같은 `anon_id`를 받아 월간 변화를 비교할 수 있다. 솔트를 바꾸면 이전 달과 ID가 달라진다.
+
 Claude Code·Antigravity CLI(`agy`) 모두 같은 표준 파이썬 명령으로 실행한다.
 
 ## 출력

@@ -48,18 +48,48 @@ metadata:
 4. 월간 변화 추이: 부서별 월평균 연장근로 선 그래프 + 회사 평균선(원본 필요)
 5. 상세 분석 정보(기본 접힘): 가설, 검증(AUC·등급별 퇴사율·지표별 AUC), 초과근무 반례, 한계점
 
+## 질의 예시 (Trigger / Non-Trigger)
+
+### 사용해야 하는 요청 (Positive)
+- "퇴직위험 결과 엑셀로 HR 담당자용이랑 임원 공유용 대시보드 HTML 만들어줘"
+- "분석 끝난 results.json을 브라우저에서 필터링할 수 있는 화면으로 뽑아줘"
+- "부서별 지표 히트맵이랑 월별 연장근로 추이 차트 포함된 공유용 보드 생성해줘"
+- "원본 인사 엑셀 없이 결과 파일만으로 오프라인 대시보드 만들어줘"
+- "이번 달 퇴직 위험 분석 결과를 외부 CDN 없는 단일 HTML로 정리해줘"
+
+### 사용하지 않는 요청 (Negative)
+- "원본 인사 엑셀에서 퇴직 위험 점수랑 등급을 새로 예측해줘" → `hr-risk-analysis` 사용
+- "매출 실적 엑셀로 영업 대시보드 만들어줘" → 이 스킬 미사용
+- "퇴사자 면담 체크리스트 문서를 작성해줘" → 이 스킬 미사용
+
+### 경계·복합 요청 (Boundary)
+- "인사 엑셀로 위험 등급 뽑고 대시보드까지 만들어줘" → `hr-risk-analysis`를 먼저 실행한 뒤 `hr-risk-dashboard`를 실행한다.
+- "결과 엑셀이 아직 없는데 대시보드부터 만들어줘" → 임의로 만들지 않고 `hr-risk-analysis`를 먼저 실행하도록 안내한 뒤 중단한다.
+
 ## 스크립트
-| 스크립트 | 역할 | 주요 인자 |
+| 스크립트·파일 | 역할 | 주요 인자 |
 |---|---|---|
 | `scripts/make_dashboard.py` | 결과 파일(+선택 원본)을 읽어 검증 후 `dashboard.html`, `dashboard_share.html` 생성 | `--results <결과 파일>` 결과 xlsx 또는 `results.json`(필수), `--source <원본 엑셀>` 선택, `--salt <문자열>` 분석 때와 같은 값, `--out-dir <폴더>` 출력 폴더(기본: 결과 파일이 있는 폴더) |
+| `assets/dashboard_template.html` | 대시보드 HTML/CSS/JS 템플릿. 스크립트가 데이터를 삽입해 외부 파일·CDN 없는 단일 HTML로 만든다 | 직접 실행하지 않음(스크립트가 읽음) |
 
 ## 실행 예시
+
+### ① 원본 연결 실행
 ```bash
-python <스킬경로>/scripts/make_dashboard.py --results <결과_파일> \
+PYTHONDONTWRITEBYTECODE=1 python3 -B <스킬경로>/scripts/make_dashboard.py --results <결과_파일> \
     --source <원본_인사데이터_엑셀> --salt <분석때_솔트> --out-dir <출력폴더>
 ```
+실제 지표(야근·평가·인상률)와 월별 연장근로 추이가 표시된다.
+
+### ② 원본 없이 `results.json` 단독 실행
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -B <스킬경로>/scripts/make_dashboard.py --results <results.json 경로> \
+    --out-dir <출력폴더>
+```
+표준 라이브러리만으로 실행되며 비는 패널에는 "원본 데이터 없음" 사유가 표시된다.
+
 - `--salt`는 분석 때 `analyze.py`에 준 값과 같아야 한다(둘 다 미지정이면 같은 기본 솔트).
-- 원본이 없으면 `--source`를 생략한다. Claude Code·Antigravity CLI(`agy`) 모두 같은 표준 파이썬 명령으로 실행한다.
+- Claude Code·Antigravity CLI(`agy`) 모두 같은 표준 파이썬 명령으로 실행한다.
 
 ## 생성 후 점검 체크리스트
 - [ ] 두 파일이 생성됨, 담당자용 직원 행 수 = 결과의 직원 수(결측 포함)
