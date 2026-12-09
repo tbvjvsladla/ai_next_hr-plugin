@@ -25,8 +25,10 @@ def read_sheet(wb, name):
     if name not in wb.sheetnames:
         return []
     it = wb[name].iter_rows(values_only=True)
-    head = next(it)
-    return [dict(zip(head, r)) for r in it]
+    head = next(it, None)
+    if head is None:
+        return []
+    return [dict(zip(head, r)) for r in it if any(c is not None for c in r)]
 
 
 def to_date(v):
@@ -34,8 +36,25 @@ def to_date(v):
         return v.date()
     if isinstance(v, dt.date):
         return v
-    if isinstance(v, str) and v:
-        return dt.date.fromisoformat(v[:10])
+    if isinstance(v, str) and v.strip():
+        try:
+            return dt.date.fromisoformat(v.strip()[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def pay_month_key(v):
+    """pay_month(datetime/date, 'YYYY-MM', 'YYYY-MM-DD') -> 연*12+월. 파싱 불가면 None."""
+    if isinstance(v, dt.date):
+        return v.year * 12 + v.month
+    if isinstance(v, str):
+        s = v.strip()
+        try:
+            y, m = int(s[:4]), int(s[5:7])
+        except ValueError:
+            return None
+        return y * 12 + m if s[4:5] == "-" and 1 <= m <= 12 else None
     return None
 
 
@@ -70,14 +89,15 @@ def main():
     a = ap.parse_args()
 
     wb = openpyxl.load_workbook(a.input, data_only=True)
-    as_of = a.as_of
-    if not as_of:
+    if a.as_of:
+        as_of = to_date(a.as_of)
+    else:
+        as_of = None
         for r in read_sheet(wb, "개요"):
             if r.get("항목") == "기준일":
-                as_of = str(r["내용"])
-    if not as_of:
-        sys.exit("기준일을 --as-of 로 지정하세요.")
-    as_of = dt.date.fromisoformat(as_of)
+                as_of = to_date(r.get("내용"))
+    if as_of is None:
+        sys.exit("기준일을 확인할 수 없습니다. --as-of YYYY-MM-DD 로 지정하세요.")
     salt = a.salt or "hr-risk-default-salt"
     cur_m = month_key(as_of)
 
@@ -85,36 +105,46 @@ def main():
     if not emps:
         sys.exit("v_employees_current 시트가 없습니다.")
     ids = [str(e["employee_id"]) for e in emps]
-    assert len(ids) == len(set(ids)), "직원 ID 중복"
+    if len(ids) != len(set(ids)):
+        sys.exit("직원 ID 중복")
 
-    # ---- 누출 방지: 기준일 이후 확정/발생 데이터는 모두 제거 ----
+    # 누출 방지: 기준일 이후 확정/발생 데이터는 모두 제거
     att = collections.defaultdict(dict)
     leak_att = 0
     for r in read_sheet(wb, "v_attendance_monthly"):
-        y, m = map(int, str(r["pay_month"]).split("-"))
-        if y * 12 + m > cur_m:
+        mk = pay_month_key(r.get("pay_month"))
+        if mk is None:
+            continue
+        if mk > cur_m:
             leak_att += 1
             continue
-        att[str(r["employee_id"])][y * 12 + m] = r
+        att[str(r["employee_id"])][mk] = r
     rev = collections.defaultdict(list)
     leak_rev = 0
     for r in read_sheet(wb, "hr_performance_reviews"):
+        if r.get("status") != "확정":
+            continue
         fd = to_date(r.get("finalized_at"))
-        if r.get("status") != "확정" or fd is None or fd > as_of or r.get("final_rating") not in RATING:
-            leak_rev += fd is not None and fd > as_of
+        if fd is None:
+            continue
+        if fd > as_of:
+            leak_rev += 1
+            continue
+        if r.get("final_rating") not in RATING:
             continue
         rev[str(r["employee_id"])].append((fd, RATING[r["final_rating"]]))
 
     rows = []
     for e in emps:
         eid = str(e["employee_id"])
-        feats, notes = {}, []
+        feats = {}
         # 초과근무: 최근 3개월 수준 / 직전 6개월 대비 증가
         recent = [att[eid][m]["overtime_hours"] for m in range(cur_m - 2, cur_m + 1) if m in att[eid]]
         prior = [att[eid][m]["overtime_hours"] for m in range(cur_m - 8, cur_m - 2) if m in att[eid]]
-        rm, pm = mean(recent), mean(prior)
-        feats["ot_level"] = clamp(rm / 30 * 100) if rm is not None else None       # 월 30h = 100점
-        feats["ot_change"] = clamp(50 + (rm - pm) / 10 * 50) if rm is not None and pm is not None else None
+        recent_avg, prior_avg = mean(recent), mean(prior)
+        feats["ot_level"] = clamp(recent_avg / 30 * 100) if recent_avg is not None else None       # 월 30h = 100점
+        feats["ot_change"] = (clamp(50 + (recent_avg - prior_avg) / 10 * 50)
+                              if recent_avg is not None and prior_avg is not None else None)
         # 평가: 최근 확정 평가 하락 / 낮은 등급
         rs = sorted(rev[eid])
         feats["rating_low"] = clamp((5 - rs[-1][1]) / 4 * 100) if rs else None
@@ -135,7 +165,8 @@ def main():
 
         avail = {k: v for k, v in feats.items() if v is not None}
         wsum = sum(WEIGHTS[k] for k in avail)
-        score = sum(WEIGHTS[k] * v for k, v in avail.items()) / wsum if wsum else 50.0
+        score = sum(WEIGHTS[k] * v for k, v in avail.items()) / wsum if wsum else 45.0   # 가용 지표 0건: 중립(중) 구간
+        rounded_score = round(score, 1)
         missing = [k for k in WEIGHTS if feats[k] is None]
         contrib = sorted(((WEIGHTS[k] * v / wsum, k) for k, v in avail.items()), reverse=True)[:2] if wsum else []
         rows.append({
@@ -143,38 +174,41 @@ def main():
             "anon_id": "E-" + hashlib.sha256((salt + eid).encode()).hexdigest()[:8],
             "division": e.get("division_name"), "org_unit": e.get("org_unit_name"),
             "job_family": e.get("job_family"), "tenure_years": ten,
-            "score": round(score, 1), "grade": grade(score, GRADE_CUTS),
+            "score": rounded_score, "grade": grade(rounded_score, GRADE_CUTS),
             "top_factors": ", ".join(k for _, k in contrib),
             "missing_flag": "Y" if missing else "N", "missing_items": ", ".join(missing),
             **{k: (round(v, 1) if v is not None else None) for k, v in feats.items()},
         })
-    assert len(rows) == len(emps), "출력 행 수 불일치(인원 누락)"
+    if len(rows) != len(emps):
+        sys.exit("출력 행 수 불일치(인원 누락)")
     anon = [r["anon_id"] for r in rows]
-    assert len(set(anon)) == len(anon), "익명 ID 충돌: 솔트 변경 필요"
+    if len(set(anon)) != len(anon):
+        sys.exit("익명 ID 충돌: 솔트 변경 필요")
 
-    # ---- 조직 집계 ----
+    # 조직 집계 (division/org_unit에 None이 섞여도 정렬 가능하도록 키 보정)
     orgs = collections.defaultdict(list)
     for r in rows:
         orgs[(r["division"], r["org_unit"])].append(r)
     org_rows = []
-    for (dv, ou), rs in sorted(orgs.items()):
+    for (dv, ou), rs in sorted(orgs.items(), key=lambda kv: (kv[0][0] or "", kv[0][1] or "")):
         n = len(rs)
         hi = sum(x["grade"] == "상" for x in rs) / n
         avg = statistics.mean(x["score"] for x in rs)
         osc = 0.7 * avg + 0.3 * hi * 100
+        rounded_osc = round(osc, 1)
         small = n < MIN_ORG_N
         org_rows.append({"division": dv, "org_unit": ou, "headcount": n,
                          "avg_score": None if small else round(avg, 1),
                          "high_count": None if small else sum(x["grade"] == "상" for x in rs),
                          "high_ratio_pct": None if small else round(hi * 100, 1),
-                         "org_score": None if small else round(osc, 1),
-                         "org_grade": "비공개(소규모)" if small else grade(osc, ORG_CUTS)})
+                         "org_score": None if small else rounded_osc,
+                         "org_grade": "비공개(소규모)" if small else grade(rounded_osc, ORG_CUTS)})
 
-    # ---- 검증 (퇴사라벨은 여기서만 사용) ----
+    # 검증: 퇴사라벨은 여기서만 사용
     val = {"label_available": False}
     labels = {str(r["employee_id"]): r for r in read_sheet(wb, LABEL_SHEET)}
-    if labels:
-        y = [int(labels[r["_id"]]["left"]) for r in rows if r["_id"] in labels]
+    y = [int(labels[r["_id"]]["left"]) for r in rows if r["_id"] in labels]
+    if y:
         s = [r["score"] for r in rows if r["_id"] in labels]
         by = {}
         for gname in ("상", "중", "하"):
@@ -184,17 +218,19 @@ def main():
         feat_auc = {}
         for k in WEIGHTS:
             pairs = [(r[k], labels[r["_id"]]["left"]) for r in rows if r[k] is not None and r["_id"] in labels]
-            feat_auc[k] = round(auc([p[0] for p in pairs], [int(p[1]) for p in pairs]) or 0, 3)
+            fa = auc([p[0] for p in pairs], [int(p[1]) for p in pairs])
+            feat_auc[k] = round(fa, 3) if fa is not None else None
         miss_ids = [r for r in rows if r["missing_flag"] == "Y" and r["_id"] in labels]
+        total_auc = auc(s, y)
         val = {"label_available": True, "n": len(y), "positives": sum(y),
-               "auc": round(auc(s, y), 3), "by_grade": by, "feature_auc": feat_auc,
+               "auc": round(total_auc, 3) if total_auc is not None else None, "by_grade": by, "feature_auc": feat_auc,
                "base_rate_pct": round(sum(y) / len(y) * 100, 1),
                "missing_n": len(miss_ids)}
     val.update({"input_rows": len(emps), "output_rows": len(rows),
                 "excluded_future_attendance_rows": leak_att, "excluded_future_review_rows": int(leak_rev),
                 "as_of": as_of.isoformat(), "weights": WEIGHTS, "grade_cuts": GRADE_CUTS, "org_cuts": ORG_CUTS})
 
-    # ---- 출력 (직접 식별자 제외) ----
+    # 출력: 직접 식별자 제외
     os.makedirs(a.out, exist_ok=True)
     ym = as_of.strftime("%Y%m")
     pub = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
@@ -224,10 +260,17 @@ def main():
           f"- 개인 등급: 상 {cnt['상']} / 중 {cnt['중']} / 하 {cnt['하']}",
           "- 위험 상위 조직: " + ", ".join(f"{o['org_unit']}({o['org_score']})" for o in top_orgs)]
     if val["label_available"]:
-        md.append(f"- 검증(퇴사라벨, 검증 전용): AUC {val['auc']}, 등급별 퇴사율 " +
-                  ", ".join(f"{g} {v['left_rate_pct']}%" for g, v in val["by_grade"].items()) +
+        auc_txt = "-" if val["auc"] is None else val["auc"]
+        md.append(f"- 검증(퇴사라벨, 검증 전용): AUC {auc_txt}, 등급별 퇴사율 " +
+                  ", ".join(f"{g} " + ("-" if v["left_rate_pct"] is None else f"{v['left_rate_pct']}%")
+                            for g, v in val["by_grade"].items()) +
                   f" (전체 {val['base_rate_pct']}%)")
-    md += ["", "※ 규칙 기반 참고 지표이며 개인 평가·불이익 근거로 사용하지 않는다. 직접 식별자는 출력에 포함하지 않음."]
+        counter = [(k, v) for k, v in val["feature_auc"].items() if v is not None and v < 0.5]
+        md.append("- 반례 지표(AUC 0.5 미만, 가설과 반대 방향): " +
+                  (", ".join(f"{k}({v})" for k, v in counter) if counter else "없음"))
+    md += ["", "한계: 퇴사자 수십 명 이하의 소표본에 맞춘 보정값이므로 매월 재검증이 필요하다. "
+           "점수는 확률이 아닌 우선순위 참고용이다.",
+           "", "※ 규칙 기반 참고 지표이며 개인 평가·불이익 근거로 사용하지 않는다. 직접 식별자는 출력에 포함하지 않음."]
     with open(os.path.join(a.out, f"요약_{ym}.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")
     print("\n".join(md)); print("saved:", xlsx)
