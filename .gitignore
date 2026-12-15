@@ -11,3 +11,7 @@ output/
 data/
 goal/
 submission/
+runs/
+week3/runs/
+.env
+.env.*

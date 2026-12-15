@@ -1,0 +1,16 @@
+{
+  "name": "hr-plugin",
+  "version": "0.2.0",
+  "description": "인사 엑셀을 분석해 퇴직 위험 참고 지표와 담당자용·공유용 대시보드를 만들고, 월간 보고 파이프라인(monthly-report)을 실행합니다.",
+  "author": { "name": "tbvjvsladla", "url": "https://github.com/tbvjvsladla" },
+  "homepage": "https://github.com/tbvjvsladla/ai_next_hr-plugin#readme",
+  "repository": "https://github.com/tbvjvsladla/ai_next_hr-plugin",
+  "license": "MIT",
+  "keywords": ["hr", "attrition", "dashboard", "multi-agent"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "HR Risk Dashboard",
+    "shortDescription": "퇴직 위험 분석·대시보드·월간 보고 파이프라인",
+    "category": "Productivity"
+  }
+}

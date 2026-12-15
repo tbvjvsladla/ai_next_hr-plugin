@@ -47,7 +47,10 @@ metadata:
 ## 스크립트
 | 스크립트 | 역할 | 주요 인자 |
 |---|---|---|
-| `scripts/analyze.py` | 입력 엑셀을 읽어 점수·등급 산정, 검증, 결과 파일 생성 | `--input <엑셀>` 입력 파일(필수), `--as-of <YYYY-MM-DD>` 기준일, `--out <폴더>` 출력 폴더, `--salt <문자열>` 익명 ID 솔트(월간 비교 시 고정) |
+| `scripts/analyze.py` | 입력 엑셀을 읽어 점수·등급 산정, 검증, 결과 파일 생성 | `--input <엑셀>` 입력 파일(필수), `--as-of <YYYY-MM-DD>` 기준일, `--out <폴더>` 출력 폴더, `--salt <문자열>` 익명 ID 솔트(월간 비교 시 고정), `--no-label-validation` 퇴사라벨 시트를 읽지 않음(선택) |
+
+## 멀티 에이전트 팀 실행 시 (T7 엄격 모드)
+`monthly-report` 파이프라인이나 서브에이전트가 부르면 `--no-label-validation`을 붙인다. 이 모드는 `퇴사라벨` 시트를 열지 않으므로 검증 AUC·등급별 퇴사율은 생략되고 `01_analyst.json`의 `label_sheet_used`는 `false`가 된다. 플래그 없는 단독 실행은 기존과 같이 라벨을 검증 전용으로 읽는다(점수에는 어느 모드든 쓰지 않는다). 규칙 원문·계약은 `reference/team_rules.md`, `reference/CONTRACT.md`.
 
 ## 질의 예시 (Trigger / Non-Trigger)
 

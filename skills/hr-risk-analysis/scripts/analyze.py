@@ -86,6 +86,8 @@ def main():
     ap.add_argument("--as-of", default=None, help="기준일 YYYY-MM-DD (기본: 개요 시트 기준일)")
     ap.add_argument("--out", default="output")
     ap.add_argument("--salt", default=None, help="익명 ID 솔트(월간 비교 시 동일 값 유지)")
+    ap.add_argument("--no-label-validation", action="store_true",
+                    help="퇴사라벨 시트를 아예 읽지 않는다(팀 규칙 T7 엄격 모드). 기본 동작은 변하지 않는다.")
     a = ap.parse_args()
 
     wb = openpyxl.load_workbook(a.input, data_only=True)
@@ -206,7 +208,7 @@ def main():
 
     # 검증: 퇴사라벨은 여기서만 사용
     val = {"label_available": False}
-    labels = {str(r["employee_id"]): r for r in read_sheet(wb, LABEL_SHEET)}
+    labels = {} if a.no_label_validation else {str(r["employee_id"]): r for r in read_sheet(wb, LABEL_SHEET)}
     y = [int(labels[r["_id"]]["left"]) for r in rows if r["_id"] in labels]
     if y:
         s = [r["score"] for r in rows if r["_id"] in labels]
@@ -228,7 +230,7 @@ def main():
                "missing_n": len(miss_ids)}
     val.update({"input_rows": len(emps), "output_rows": len(rows),
                 "excluded_future_attendance_rows": leak_att, "excluded_future_review_rows": int(leak_rev),
-                "as_of": as_of.isoformat(), "weights": WEIGHTS, "grade_cuts": GRADE_CUTS, "org_cuts": ORG_CUTS})
+                "label_sheet_read": not a.no_label_validation, "as_of": as_of.isoformat(), "weights": WEIGHTS, "grade_cuts": GRADE_CUTS, "org_cuts": ORG_CUTS})
 
     # 출력: 직접 식별자 제외
     os.makedirs(a.out, exist_ok=True)
