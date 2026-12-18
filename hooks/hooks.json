@@ -2,11 +2,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Write|Edit|MultiEdit|WebFetch",
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/block-share.sh\""
+            "command": "python3 -B \"${CLAUDE_PLUGIN_ROOT}/scripts/guard_pretool.py\""
           }
         ]
       }

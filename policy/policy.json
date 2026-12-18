@@ -1,0 +1,62 @@
+{
+  "schema": "guard-policy/1",
+  "version": "0.3.0",
+  "protected": {
+    "dirs": ["hooks", "scripts", "policy", ".claude", ".codex", ".claude-plugin", ".codex-plugin", ".agents", "agents"],
+    "anywhere_regex": "(^|/)\\.(claude|codex)/(settings[^/]*\\.json|hooks|agents|commands|skills|plugins|config\\.toml|rules)(/|$)"
+  },
+  "tmp_dirs": ["/tmp", "/var/tmp", "/dev/shm", "/run/user"],
+  "bash": {
+    "allowed_env": ["CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"],
+    "max_len": 20000,
+    "deny_cmds": {
+      "network": ["curl", "wget", "nc", "ncat", "netcat", "socat", "telnet", "scp", "sftp", "ssh", "rsync", "ftp", "tftp", "gh", "aria2c", "lynx", "w3m", "openssl", "dig", "nslookup", "host", "ping", "mail", "sendmail", "mutt", "msmtp", "rclone", "aws", "gcloud", "az", "gsutil"],
+      "dynamic": ["eval", "exec", "base64", "base32", "uudecode", "basenc", "xxd", "source", "."],
+      "privilege": ["sudo", "su", "doas", "chroot", "nsenter"]
+    },
+    "git_deny_subcmds": ["push", "remote", "send-email", "clone", "fetch", "pull", "submodule", "daemon", "bundle", "archive", "clean", "stash"],
+    "git_protected_mutators": ["rm", "mv", "restore", "checkout", "apply", "am", "reset", "update-index", "cherry-pick", "revert", "switch"],
+    "git_stage_deny_args": [".", "..", "*", ":/", ":", "-A", "--all", "-u", "--update", "-f", "--force", "--no-ignore-removal", "-p", "-i", "--patch", "--interactive", "-e", "--edit"],
+    "git_sensitive_regex": "(\\.xlsx?m?$|\\.xlsb$|\\.csv$|(^|/)\\.env(\\..*)?$|(^|/)runs(/|$))",
+    "shells": ["bash", "sh", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "ash"],
+    "interpreters": ["python", "python2", "python3", "perl", "ruby", "node", "nodejs", "php", "lua", "deno", "bun", "tclsh", "pwsh", "powershell"],
+    "wrappers": ["env", "command", "nohup", "time", "nice", "ionice", "timeout", "stdbuf", "setsid", "xargs", "builtin"],
+    "control_words": ["if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "case", "esac", "!", "{", "}"],
+    "mutators": ["rm", "rmdir", "mv", "cp", "tee", "sed", "perl", "chmod", "chown", "chgrp", "chattr", "truncate", "dd", "install", "ln", "touch", "mkdir", "unlink", "shred", "patch", "ed", "ex", "vi", "vim", "nano", "awk", "gawk", "find", "setfacl", "rename", "mount", "umount"],
+    "dest_only_mutators": ["cp", "install", "ln"],
+    "ancestor_mutators": ["rm", "rmdir", "mv", "chmod", "chown", "chgrp", "chattr", "find", "shred", "unlink"],
+    "inline_code_flags": {"python": ["-c"], "python2": ["-c"], "python3": ["-c"], "perl": ["-e", "-E"], "ruby": ["-e"], "node": ["-e", "-p", "--eval"], "nodejs": ["-e", "-p"], "php": ["-r"], "lua": ["-e"], "deno": ["eval"], "bun": ["-e"]},
+    "network_modules_regex": "\\b(urllib\\d?|urllib2|requests|httpx|aiohttp|http\\.client|http\\.server|httplib|socket|socketserver|ftplib|smtplib|poplib|imaplib|telnetlib|xmlrpc|paramiko|asyncssh|websocket\\w*|pycurl|urlopen|net/http|child_process|XMLHttpRequest|fetch\\(|WebSocket|IO::Socket|Net::\\w+|LWP|open-uri|Net::HTTP|TCPSocket)\\b",
+    "inline_danger_regex": "(\\bexec\\s*\\(|\\beval\\s*\\(|__import__|\\bcompile\\s*\\(|\\bbase64\\b|b64decode|\\bsubprocess\\b|os\\.system|os\\.popen|os\\.exec|\\bpty\\b|\\bctypes\\b|\\bimportlib\\b|\\bmarshal\\b|\\bpickle\\b|\\bsystem\\s*\\(|`)",
+    "net_flat_regex": "(/dev/(tcp|udp)/|\\bshare_dashboard\\b)",
+    "script_exts": [".sh", ".bash", ".zsh", ".py", ".pl", ".rb", ".js", ".php", ".ps1", ".bat", ".cmd"],
+    "read_only_cmds": ["grep", "egrep", "fgrep", "rg", "cat", "head", "tail", "less", "more", "wc", "ls", "file", "stat", "diff", "cmp", "md5sum", "sha256sum", "echo", "printf", "pwd", "which", "type", "test", "[", "true", "false", "cd", "pushd", "popd", "date", "sort", "uniq", "cut", "tr", "jq", "basename", "dirname", "realpath", "readlink", "tree", "du", "df", "id", "whoami", "uname", "env", "printenv"]
+  },
+  "write": {
+    "path_keys": ["file_path", "notebook_path", "path"],
+    "exec_script_exts": [".sh", ".bash", ".zsh", ".py", ".pl", ".rb", ".js", ".php", ".ps1", ".bat", ".cmd"],
+    "script_content_deny_regex": [
+      "\\b(curl|wget|nc|ncat|netcat|socat|telnet|scp|sftp|ssh|rsync|ftp)\\b",
+      "git\\s+push",
+      "\\b(urllib\\d?|urllib2|requests|httpx|aiohttp|http\\.client|socket|ftplib|smtplib|paramiko|pycurl)\\b",
+      "/dev/(tcp|udp)/",
+      "base64\\s+(-d|--decode)|b64decode",
+      "\\bshare_dashboard\\b",
+      "\\beval\\b"
+    ],
+    "shebang_regex": "^\\s*#!"
+  },
+  "pii": {
+    "share_path_regex": "(?i)share[^/]*\\.html?$",
+    "patterns": [
+      {"id": "emp_id_digits", "regex": "(?<![\\w#.\\-/])\\d{6,8}(?![\\w.])"},
+      {"id": "emp_id_prefix", "regex": "(?<![A-Za-z])(EMP[-_ ]?\\w*\\d+|E0\\d+|E\\d{3,8})(?![A-Za-z0-9])"},
+      {"id": "emp_id_label", "regex": "(사번|직원\\s*번호|임직원\\s*번호|employee[\\s_-]*(id|no|number))\\s*[:=#]?\\s*[A-Za-z]*\\d+"},
+      {"id": "name_paren_id", "regex": "(?<![가-힣])[가-힣]{2,4}\\s*[\\(（\\[]\\s*[A-Za-z]{0,4}\\d{4,}\\s*[\\)）\\]]"},
+      {"id": "name_paren_id_alpha", "regex": "(?<![가-힣])[가-힣]{2,4}\\s*[\\(（\\[]\\s*[A-Za-z]{1,4}[-_]?\\d{2,}\\s*[\\)）\\]]"},
+      {"id": "name_title", "regex": "(?<![가-힣])[김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구민나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용][가-힣]{1,2}\\s?(매니저|팀장|과장|대리|사원|책임|선임|부장|차장|주임|이사|실장|파트장|리더)(?![가-힣])"}
+    ]
+  },
+  "webfetch": {"decision": "deny", "reason": "WebFetch는 외부 유출·비인가 요청 경로이므로 이 하네스에서 금지됩니다."},
+  "audit": {"relative_path": "runs/guard_audit.jsonl", "max_cmd_chars": 240}
+}

@@ -1,4 +1,4 @@
-# hr-plugin 0.2.0 작업 지침 (Claude Code · Codex 공통)
+# hr-plugin 0.3.0 작업 지침 (Claude Code · Codex 공통)
 
 HR 퇴직 위험 분석·대시보드·월간 보고 파이프라인 플러그인. 정본은 `skills/` 하나이며 하네스별 어댑터는 얇은 껍데기다.
 
@@ -21,6 +21,6 @@ HR 퇴직 위험 분석·대시보드·월간 보고 파이프라인 플러그�
 | 마켓플레이스 | `.claude-plugin/marketplace.json` | `.agents/plugins/marketplace.json` |
 | 스킬 발견 | `.claude/skills` → `skills/` | `.agents/skills` → `skills/` |
 | 서브에이전트 | `agents/*.md` | `.codex/agents/*.toml` |
-| 훅 | `hooks/hooks.json` + `scripts/block-share.sh` | 없음(승인 정책·읽기 전용 샌드박스에 의존) |
+| 훅 | `hooks/hooks.json` + `scripts/guard_pretool.py` + `policy/policy.json` | 없음(승인 정책·읽기 전용 샌드박스에 의존) |
 
 에이전트 지침을 고치면 `agents/*.md`와 `.codex/agents/*.toml`의 본문을 함께 맞춘다.

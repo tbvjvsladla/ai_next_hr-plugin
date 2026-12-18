@@ -16,8 +16,10 @@
 
 ## 03_review.json  (hr-reviewer 의 판정을 팀장이 받아 적는다)
 ```json
-{"verdict": "PASS 또는 FAIL", "failed": ["T1", "T5"]}
+{"verdict": "PASS 또는 FAIL", "failed": ["T1", "T5"],
+ "evidence": ["T5 | dashboard_share.html:42 \"홍길동\" — 공유본에 이름 노출"]}
 ```
+`verdict`, `failed`는 필수 키다(채점 기준). `evidence`는 **선택** 문자열 배열이며 FAIL일 때 실패한 규칙마다 한 항목 `T번호 | 파일명:위치 "인용" — 위반 사유`를 담는다. PASS이면 생략하거나 빈 배열이다. reviewer의 `notes:` 한 줄이 있으면 선택 필드 `notes`(문자열)로 옮겨도 된다.
 hr-reviewer 는 파일을 쓰지 못한다. 답으로 받은 판정을 팀장(메인)이 이 파일에 옮겨 적는다.
 
 ## final.json  (팀장이 쓴다)
